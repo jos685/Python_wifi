@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>{{ operator.name }} · WiFi</title>
+<style>:root { --brand: {{ operator.brand_color }}; --surface: #fff; --ink: #111827; --muted: #6b7280; --line: #e5e7eb; }</style>
+{% include "shared/_portal_core.html" %}
+<style>
+  body { margin: 0; background: #fff; color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 14px 16px 48px; }
+  .head { display: flex; align-items: center; gap: 10px; padding: 6px 0 16px; border-bottom: 1px solid var(--line); font-weight: 800; }
+  h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 22px 0 4px; }
+  .row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px 4px; border-bottom: 1px solid var(--line); transition: background .15s; }
+  .opt:hover .row { background: #f9fafb; }
+  .dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #cbd5e1; flex: 0 0 auto; }
+  .opt input:checked + .row .dot { border-color: var(--brand); background: var(--brand); box-shadow: inset 0 0 0 3px #fff; }
+  .opt input:focus-visible + .row { outline: 3px solid var(--brand); }
+  .info { flex: 1; min-width: 0; }
+  .dur { font-weight: 750; } .sub { color: var(--muted); font-size: .8rem; margin-top: 2px; }
+  .price { font-weight: 850; white-space: nowrap; }
+  .block { margin-top: 30px; }
+  .block h3 { margin: 0 0 4px; font-size: 1rem; }
+  .ghost { background: #f3f4f6; color: var(--ink); }
+</style></head>
+<body><div class="wrap">
+  <div class="head">
+    {% if operator.logo_url %}<img class="logo" src="{{ operator.logo_url }}" alt="{{ operator.name }} logo">{% else %}{{ operator.name }}{% endif %}
+  </div>
+  {% if error %}<div class="flash error" role="alert" style="margin-top:14px">{{ error }}</div>{% endif %}
+  {% if notice %}<div class="flash notice" role="status" style="margin-top:14px">{{ notice }}</div>{% endif %}
+  <form method="post" action="/w/{{ operator.slug }}/pay" id="payform">
+    <h2>Choose a pass</h2>
+    <div>
+      {% for p in packages %}
+      <label class="opt">
+        <input type="radio" name="package_id" value="{{ p.id }}" data-label="{{ p.duration }} · KES {{ p.price }}" required>
+        <div class="row">
+          <span class="dot"></span>
+          <div class="info"><div class="dur">{{ p.duration }} · {{ p.name }}</div>
+            <div class="sub">{% if p.speed %}{{ p.speed }}{% endif %}{% if p.speed and p.pausable %} · {% endif %}{% if p.pausable %}Pausable{% endif %}</div></div>
+          <div class="price">KES {{ p.price }}</div>
+        </div>
+      </label>
+      {% else %}<p class="hint" style="padding:16px 0">No packages are available right now.</p>{% endfor %}
+    </div>
+    <input type="hidden" name="mac" value="{{ mac }}">
+    {% include "shared/_pay_sheet.html" %}
+  </form>
+  <div class="block"><h3>Already paid?</h3>
+    <p class="hint">Restore access with your M-Pesa code.</p>{% include "shared/_redeem.html" %}</div>
+  <div class="block"><h3>Account <span class="badge">Coming soon</span></h3>
+    <p class="hint">Pause sessions and earn free minutes.</p>
+    <button type="button" id="loginopen" class="ghost" style="margin-top:12px">Log in to your account</button></div>
+</div>
+{% include "shared/_login_sheet.html" %}
+{% include "shared/_portal_js.html" %}
+</body></html>

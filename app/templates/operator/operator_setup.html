@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup · {{ operator.name }}</title><link rel="stylesheet" href="/static/operator.css">
+<style>
+  .pill{font-size:.7rem;padding:3px 10px;border-radius:99px;background:#eef2ff;color:#4338ca;margin-left:8px;text-transform:capitalize}
+  .pill.active{background:#e6f6ec;color:#185b39}.pill.rejected{background:#fde8e8;color:#8c2525}.pill.in_review{background:#fff7e0;color:#7a5b00}
+  .doc{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #eef1ec}
+  .doc input[type=file]{margin:0;padding:8px} .doc button{width:auto;padding:10px 14px;margin:0}
+  pre{background:#0f172a;color:#e2e8f0;padding:14px;border-radius:12px;overflow-x:auto;font-size:.8rem;white-space:pre-wrap}
+  select{width:100%;padding:12px;margin-top:6px;font:inherit;border-radius:12px;border:1px solid #dce4dc}
+  .row{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #eef1ec}
+  .row button{width:auto;padding:8px 12px;margin:0}
+</style></head>
+<body>
+<div class="nav"><b>{{ operator.name }}</b>
+  <span><a href="/operator/dashboard">Packages</a><a href="/operator/settings-page">Settings</a><a href="/operator/setup">Setup</a><a href="#" id="logout">Log out</a></span></div>
+<div class="wide">
+
+<div class="panel"><h2>1. Business verification <span id="vstatus" class="pill"></span></h2>
+  <p class="sub" id="vnote"></p>
+  <form id="vdetails">
+    <label>National ID number<input id="idnum" inputmode="numeric" maxlength="8"></label>
+    <label>KRA PIN (e.g. A123456789B)<input id="kra" maxlength="11" style="text-transform:uppercase"></label>
+    <button id="dbtn">Save details</button>
+  </form>
+  <div id="docs" style="margin-top:12px"></div>
+  <button id="vsubmit" style="margin-top:14px">Submit for review</button>
+  <div id="vmsg"></div>
+</div>
+
+<div class="panel"><h2>2. M-Pesa payments</h2>
+  <p class="sub" id="pcur"></p>
+  <p class="sub">You need your own Safaricom Daraja <b>production</b> app. Customers pay straight into your till or paybill. Keys are encrypted and never shown again.</p>
+  <form id="pform">
+    <label>Account type<select id="kind"><option value="till">Buy Goods (till)</option><option value="paybill">Paybill</option></select></label>
+    <label id="sclabel">Store / head office number<input id="shortcode" inputmode="numeric" required></label>
+    <label id="tilllabel">Till number<input id="till" inputmode="numeric"></label>
+    <label>Consumer key<input id="ckey" autocomplete="off" required></label>
+    <label>Consumer secret<input id="csec" type="password" autocomplete="off" required></label>
+    <label>Passkey<input id="pkey" type="password" autocomplete="off" required></label>
+    <button>Save and check keys</button>
+  </form>
+  <div id="pmsg"></div>
+</div>
+
+<div class="panel"><h2>3. Routers</h2>
+  <div id="rlist"></div>
+  <form id="rform" style="margin-top:12px">
+    <label>Router name<input id="rname" required minlength="2" placeholder="Main shop"></label>
+    <label>Router IP our server will see it from<input id="rip" required placeholder="10.8.0.2"></label>
+    <button>Add router and get setup script</button>
+  </form>
+  <div id="rmsg"></div>
+  <pre id="script" hidden></pre>
+  <p class="sub" id="scripthelp" hidden>Paste this into the router's terminal. It is shown only once. If you lose it, use "New secret". You also need a working hotspot on the router (<code>/ip hotspot setup</code>).</p>
+</div>
+</div>
+<script>
+function api(path, opts) {
+  return fetch(path, opts).then(function (r) {
+    if (r.status === 401) { location = "/operator/login"; }
+    return r.json().catch(function () { return {}; }).then(function (d) { return {ok: r.ok, d: d}; });
+  });
+}
+function msg(id, t, good) { var m = document.getElementById(id); m.textContent = t; m.className = good ? "ok" : "err"; }
+function why(d, fallback) { return typeof d.detail === "string" ? d.detail : fallback; }
+function jreq(method, body) { return {method: method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}; }
+var $ = function (id) { return document.getElementById(id); };
+
+var LABELS = {id_front: "National ID (front)", id_back: "National ID (back)", kra_cert: "KRA PIN certificate"};
+var STATUS = {pending: "Add your details and documents, then submit for review.",
+  in_review: "We are reviewing your documents. You will be able to go live once approved.",
+  active: "Verified. Your customer page is live.", rejected: "Your submission was not approved."};
+
+function loadV() {
+  api("/operator/verification").then(function (r) {
+    var v = r.d; if (!v.status) return;
+    $("vstatus").textContent = v.status.replace("_", " "); $("vstatus").className = "pill " + v.status;
+    $("vnote").textContent = v.status_note || STATUS[v.status] || "";
+    $("idnum").value = v.id_number || ""; $("kra").value = v.kra_pin || "";
+    [$("idnum"), $("kra"), $("dbtn")].forEach(function (e) { e.disabled = !v.editable; });
+    $("vsubmit").disabled = !v.can_submit;
+    var box = $("docs"); box.textContent = "";
+    v.documents.forEach(function (d) {
+      var row = document.createElement("div"); row.className = "doc";
+      var left = document.createElement("div");
+      left.appendChild(document.createTextNode(LABELS[d.type] + " — " + (d.id ? d.status : "not uploaded")));
+      if (d.note) { var n = document.createElement("div"); n.className = "sub"; n.textContent = d.note; left.appendChild(n); }
+      var f = document.createElement("input"); f.type = "file"; f.accept = "application/pdf,image/png,image/jpeg"; f.disabled = !v.editable;
+      var b = document.createElement("button"); b.type = "button"; b.textContent = d.id ? "Replace" : "Upload"; b.disabled = !v.editable;
+      b.onclick = function () {
+        var file = f.files[0];
+        if (!file) { msg("vmsg", "Choose a file first.", false); return; }
+        if (file.size > 10 * 1024 * 1024) { msg("vmsg", "File too large. The maximum size is 10 MB.", false); return; }
+        var fd = new FormData(); fd.append("file", file);
+        api("/operator/verification/documents/" + d.type, {method: "POST", body: fd}).then(function (res) {
+          if (res.ok) { msg("vmsg", "Uploaded.", true); loadV(); } else { msg("vmsg", why(res.d, "Upload failed."), false); }
+        });
+      };
+      row.appendChild(left); var right = document.createElement("div"); right.appendChild(f); right.appendChild(b); row.appendChild(right);
+      box.appendChild(row);
+    });
+  });
+}
+$("vdetails").addEventListener("submit", function (e) {
+  e.preventDefault();
+  api("/operator/verification/details", jreq("PUT", {id_number: $("idnum").value.trim(), kra_pin: $("kra").value.trim()}))
+    .then(function (res) { msg("vmsg", res.ok ? "Details saved." : "Check the ID number (7-8 digits) and KRA PIN format.", res.ok); loadV(); });
+});
+$("vsubmit").onclick = function () {
+  api("/operator/verification/submit", {method: "POST"}).then(function (res) {
+    msg("vmsg", res.ok ? "Submitted. We will review it shortly." : why(res.d, "Could not submit."), res.ok); loadV();
+  });
+};
+
+function syncKind() {
+  var till = $("kind").value === "till";
+  $("tilllabel").hidden = !till; $("till").required = till;
+  $("sclabel").firstChild.textContent = till ? "Store / head office number" : "Paybill number";
+}
+$("kind").addEventListener("change", syncKind); syncKind();
+function loadP() {
+  api("/operator/payments").then(function (r) {
+    $("pcur").textContent = r.d.configured
+      ? "Connected: " + r.d.kind + " " + (r.d.till_number || r.d.shortcode) + " (key " + r.d.key_hint + ")"
+      : "Not connected yet.";
+  });
+}
+$("pform").addEventListener("submit", function (e) {
+  e.preventDefault();
+  api("/operator/payments", jreq("PUT", {kind: $("kind").value, shortcode: $("shortcode").value.trim(),
+    till_number: $("till").value.trim() || null, consumer_key: $("ckey").value, consumer_secret: $("csec").value,
+    passkey: $("pkey").value})).then(function (res) {
+      if (res.ok) { msg("pmsg", "Keys accepted by Safaricom. Make a KES 1 test payment to confirm.", true);
+        ["ckey", "csec", "pkey"].forEach(function (i) { $(i).value = ""; }); loadP(); }
+      else { msg("pmsg", why(res.d, "Check every field."), false); }
+    });
+});
+
+function showScript(text) { $("script").textContent = text; $("script").hidden = false; $("scripthelp").hidden = false; }
+function loadR() {
+  api("/operator/routers").then(function (r) {
+    var box = $("rlist"); box.textContent = "";
+    (r.d.length ? r.d : []).forEach(function (d) {
+      var row = document.createElement("div"); row.className = "row";
+      var t = document.createElement("span");
+      t.textContent = d.name + " · " + d.nas_ip + " · " + (d.last_seen_at ? "last seen " + d.last_seen_at : "never seen");
+      var rot = document.createElement("button"); rot.textContent = "New secret";
+      rot.onclick = function () { api("/operator/routers/" + d.id + "/rotate", {method: "POST"}).then(function (x) { if (x.ok) showScript(x.d.script); }); };
+      var del = document.createElement("button"); del.textContent = "Remove"; del.style.background = "#8c2525";
+      del.onclick = function () { if (confirm("Remove this router?")) api("/operator/routers/" + d.id, {method: "DELETE"}).then(loadR); };
+      row.appendChild(t); row.appendChild(rot); row.appendChild(del); box.appendChild(row);
+    });
+    if (!r.d.length) box.textContent = "No routers yet.";
+  });
+}
+$("rform").addEventListener("submit", function (e) {
+  e.preventDefault();
+  api("/operator/routers", jreq("POST", {name: $("rname").value, nas_ip: $("rip").value})).then(function (res) {
+    if (res.ok) { msg("rmsg", "Router added.", true); showScript(res.d.script); $("rform").reset(); loadR(); }
+    else { msg("rmsg", why(res.d, "Check the name and IP."), false); }
+  });
+});
+$("logout").onclick = function (e) { e.preventDefault(); api("/operator/logout", {method: "POST"}).then(function () { location = "/operator/login"; }); };
+loadV(); loadP(); loadR();
+</script></body></html>

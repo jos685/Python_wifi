@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ operator.name }} · Dashboard</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#f6f7f2;margin:0;color:#17251f}
+  header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:#fff;border-bottom:1px solid #e5eae4}
+  main{max-width:900px;margin:0 auto;padding:20px}
+  .panel{background:#fff;border-radius:18px;padding:18px;margin-bottom:16px;box-shadow:0 10px 30px rgba(25,48,36,.06);overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:.92rem} th,td{text-align:left;padding:9px 6px;border-bottom:1px solid #eef1ec}
+  input{padding:9px;border:1px solid #dce4dc;border-radius:10px;font:inherit;width:100%;box-sizing:border-box}
+  button{padding:9px 14px;border:0;border-radius:10px;background:#0a7d3b;color:#fff;font-weight:700;cursor:pointer}
+  button.ghost{background:#eef2ee;color:#17251f}
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+</style></head><body>
+<header><b>{{ operator.name }}</b><span>{{ user.email }} · <a href="#" id="logout">Log out</a></span> . <a href="/operator/settings-page">Settings</a> . <a href="/operator/setup">Setup</a></header>
+<main>
+  <div class="panel"><h2 style="margin-top:0">Packages</h2>
+    <table><thead><tr><th>Name</th><th>Price</th><th>Minutes</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  </div>
+  <div class="panel"><h3 style="margin-top:0">Add a package</h3>
+    <form id="add"><div class="row">
+      <input name="name" placeholder="Name" required>
+      <input name="price_kes" type="number" min="0" placeholder="Price KES" required>
+      <input name="minutes" type="number" min="1" placeholder="Minutes" required>
+      <input name="speed" type="number" min="1" placeholder="Mbps (optional)">
+    </div><button style="margin-top:10px">Add package</button></form>
+  </div>
+</main>
+<script>
+function api(path, method, body){
+  return fetch(path,{method:method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined})
+    .then(function(r){ if(r.status===401){location="/operator/login";} return r.json(); });
+}
+function load(){
+  api("/operator/packages","GET").then(function(list){
+    var tb=document.getElementById("rows"); tb.textContent="";
+    list.forEach(function(p){
+      var tr=document.createElement("tr");
+      [p.name,"KES "+p.price_kes,Math.round(p.duration_seconds/60),p.active?"Active":"Hidden"].forEach(function(t){
+        var td=document.createElement("td"); td.textContent=t; tr.appendChild(td); });
+      var td=document.createElement("td");
+      var price=document.createElement("button"); price.className="ghost"; price.textContent="Price";
+      price.onclick=function(){ var v=prompt("New price (KES)",p.price_kes); if(v!==null&&v!==""){ api("/operator/packages/"+p.id,"PATCH",{price_kes:parseInt(v,10)}).then(load);} };
+      var tog=document.createElement("button"); tog.className="ghost"; tog.style.marginLeft="6px"; tog.textContent=p.active?"Hide":"Show";
+      tog.onclick=function(){ api("/operator/packages/"+p.id,"PATCH",{active:!p.active}).then(load); };
+      td.appendChild(price); td.appendChild(tog); tr.appendChild(td); tb.appendChild(tr);
+    });
+  });
+}
+document.getElementById("add").addEventListener("submit",function(e){
+  e.preventDefault(); var f=new FormData(e.target);
+  var body={name:f.get("name"),price_kes:parseInt(f.get("price_kes"),10),duration_seconds:parseInt(f.get("minutes"),10)*60};
+  if(f.get("speed")){ body.speed_down_kbps=parseInt(f.get("speed"),10)*1000; body.speed_up_kbps=Math.max(1000,Math.floor(body.speed_down_kbps/2)); }
+  api("/operator/packages","POST",body).then(function(){ e.target.reset(); load(); });
+});
+document.getElementById("logout").onclick=function(e){ e.preventDefault(); api("/operator/logout","POST").then(function(){ location="/operator/login"; }); };
+load();
+</script></body></html>

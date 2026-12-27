@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operator login</title><link rel="stylesheet" href="/static/operator.css"></head>
+<body class="center"><div class="card">
+  <form id="f1">
+    <h1>Operator login</h1><p class="sub">Sign in to manage your network.</p>
+    <label>Email<input name="email" type="email" autocomplete="username" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <button>Continue</button>
+  </form>
+  <form id="f2" class="hidden">
+    <h1>Enter your code</h1><p class="sub" id="hint"></p>
+    <input type="hidden" name="challenge_id" id="cid">
+    <label>6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+    <button>Verify and log in</button>
+    <button type="button" id="resend" disabled style="background:#eef2ee;color:#17251f;margin-top:8px">Resend code</button>
+    <button type="button" id="viaemail" style="background:none;color:#0a7d3b;margin-top:4px">Email me the code instead</button>
+  </form>
+  <div class="err" id="err"></div>
+  <p class="sub" style="margin-top:14px">New here? <a href="/operator/signup">Create an account</a></p>
+</div>
+<script>
+function post(url, form) {
+  return fetch(url, {method: "POST", body: new URLSearchParams(new FormData(form))})
+    .then(function (r) { return r.json().then(function (d) {
+      if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Please check your details");
+      return d; }); });
+}
+function busy(form, on) { form.querySelector("button").disabled = on; }
+var err = document.getElementById("err");
+document.getElementById("f1").addEventListener("submit", function (e) {
+  e.preventDefault(); err.textContent = ""; busy(e.target, true);
+  post("/operator/login", e.target).then(function (d) {
+    document.getElementById("cid").value = d.challenge_id;
+    document.getElementById("hint").textContent = "We sent a code to " + d.phone_hint + ".";
+    e.target.classList.add("hidden"); document.getElementById("f2").classList.remove("hidden");
+    startCooldown();
+  }).catch(function (x) { err.textContent = x.message; }).finally(function () { busy(e.target, false); });
+});
+document.getElementById("f2").addEventListener("submit", function (e) {
+  e.preventDefault(); err.textContent = ""; busy(e.target, true);
+  post("/operator/login/verify", e.target)
+    .then(function () { location = "/operator/dashboard"; })
+    .catch(function (x) { err.textContent = x.message; busy(e.target, false); });
+});
+var cool = null;
+function startCooldown() {
+  var b = document.getElementById("resend"), n = 30; b.disabled = true;
+  clearInterval(cool);
+  cool = setInterval(function () {
+    n--; b.textContent = n > 0 ? "Resend code (" + n + "s)" : "Resend code";
+    if (n <= 0) { clearInterval(cool); b.disabled = false; }
+  }, 1000);
+}
+function resend(channel) {
+  err.textContent = "";
+  var body = new URLSearchParams({challenge_id: document.getElementById("cid").value, channel: channel});
+  fetch("/operator/login/resend", {method: "POST", body: body})
+    .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.detail || "Failed"); return d; }); })
+    .then(function (d) {
+      document.getElementById("cid").value = d.challenge_id;
+      document.getElementById("hint").textContent = "We sent a new code to " + d.phone_hint + ".";
+      startCooldown();
+    }).catch(function (x) { err.textContent = x.message; });
+}
+document.getElementById("resend").addEventListener("click", function () { resend("sms"); });
+document.getElementById("viaemail").addEventListener("click", function () { resend("email"); });
+</script></body></html>

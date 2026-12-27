@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="{{ operator.brand_color }}">
+<title>{{ operator.name }} · WiFi</title>
+<style>:root { --brand: {{ operator.brand_color }}; --surface: #fff; --ink: #1d2433; --muted: #6b7280; --line: #e2e4e8; }</style>
+{% include "shared/_portal_core.html" %}
+<style>
+  body { margin: 0; min-height: 100vh; background: #f4f5f7; color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { background: linear-gradient(135deg, var(--brand), #1d2433 170%); color: #fff; text-align: center; padding: 22px 16px 64px; border-radius: 0 0 28px 28px; }
+  header .logo { display: block; margin: 0 auto 8px; height: 48px; }
+  header h1 { margin: 0; font-size: clamp(1.2rem, 4vw, 1.7rem); }
+  header p { margin: 6px 0 0; opacity: .85; font-size: .9rem; }
+  main { max-width: 560px; margin: -40px auto 0; padding: 0 16px 40px; }
+  .panel { background: var(--surface); border-radius: 18px; padding: 16px; box-shadow: 0 8px 28px rgba(29,36,51,.08); margin-bottom: 14px; }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .card { flex: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; min-height: 130px; padding: 14px 10px; border-radius: 14px; border: 2px solid transparent; background: linear-gradient(160deg, var(--tint), #fff 90%); transition: transform .15s, box-shadow .15s; }
+  .opt:hover .card { transform: translateY(-2px); }
+  .opt input:checked + .card { border-color: var(--accent); box-shadow: 0 8px 20px rgba(0,0,0,.12); }
+  .opt input:focus-visible + .card { outline: 3px solid var(--accent); }
+  .tone-0 { --accent: #0a7d3b; --tint: #dff5e7; } .tone-1 { --accent: #2563eb; --tint: #dde9ff; }
+  .tone-2 { --accent: #7c3aed; --tint: #ece3ff; } .tone-3 { --accent: #ea580c; --tint: #ffe9d9; }
+  .tone-4 { --accent: #db2777; --tint: #ffe1ee; }
+  .dur { font-size: 1.2rem; font-weight: 800; color: var(--accent); }
+  .name { font-size: .8rem; color: var(--muted); margin: 2px 0 8px; }
+  .price { font-weight: 800; }
+  .meta { font-size: .72rem; color: var(--muted); margin-top: 4px; }
+</style></head>
+<body>
+<header>
+  {% if operator.logo_url %}<img class="logo" src="{{ operator.logo_url }}" alt="{{ operator.name }} logo">{% endif %}
+  <h1>{{ operator.name }}</h1>
+  <p>Pick a package, pay with M-Pesa, get online.</p>
+</header>
+<main>
+  {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+  {% if notice %}<div class="flash notice" role="status">{{ notice }}</div>{% endif %}
+  <form method="post" action="/w/{{ operator.slug }}/pay" id="payform" class="panel">
+    <h2>Choose a package</h2>
+    <div class="grid">
+      {% for p in packages %}
+      <label class="opt">
+        <input type="radio" name="package_id" value="{{ p.id }}" data-label="{{ p.duration }} · KES {{ p.price }}" required>
+        <div class="card tone-{{ loop.index0 % 5 }}">
+          <div class="dur">{{ p.duration }}</div>
+          <div class="name">{{ p.name }}</div>
+          <div class="price">KES {{ p.price }}</div>
+          {% if p.speed %}<div class="meta">{{ p.speed }}</div>{% endif %}
+          {% if p.pausable %}<div class="meta">Pausable</div>{% endif %}
+        </div>
+      </label>
+      {% else %}<p class="hint">No packages are available right now.</p>{% endfor %}
+    </div>
+    <input type="hidden" name="mac" value="{{ mac }}">
+    {% include "shared/_pay_sheet.html" %}
+  </form>
+  <section class="panel"><h2>Already paid?</h2>
+    <p class="hint">Paste the M-Pesa code from your SMS and we will reconnect you.</p>
+    {% include "shared/_redeem.html" %}</section>
+  <section class="panel"><h2>Have an account? <span class="badge">Coming soon</span></h2>
+    <p class="hint">Log in to <b>pause</b> a session or <b>watch ads</b> for free minutes.</p>
+    <button type="button" id="loginopen" style="margin-top:12px">Log in to your account</button></section>
+</main>
+{% include "shared/_login_sheet.html" %}
+{% include "shared/_portal_js.html" %}
+</body></html>

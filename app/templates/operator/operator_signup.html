@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create operator account</title><link rel="stylesheet" href="/static/operator.css"></head>
+<body class="center"><div class="card">
+  <form id="f1">
+    <h1>Create your account</h1><p class="sub">Run your own WiFi business on our platform.</p>
+    <label>Business name<input name="business_name" required minlength="2" maxlength="120"></label>
+    <label>Email<input name="email" type="email" autocomplete="email" required></label>
+    <label>Phone (for login codes)<input name="phone" type="tel" inputmode="numeric" placeholder="07XX XXX XXX" required></label>
+    <label>Password (10+ characters)<input name="password" type="password" minlength="10" autocomplete="new-password" required></label>
+    <button>Send verification code</button>
+  </form>
+  <form id="f2" class="hidden">
+    <h1>Verify your phone</h1><p class="sub" id="hint"></p>
+    <input type="hidden" name="challenge_id" id="cid">
+    <label>6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+    <button>Create account</button>
+  </form>
+  <div class="err" id="err"></div>
+  <p class="sub" style="margin-top:14px">Already registered? <a href="/operator/login">Log in</a></p>
+</div>
+<script>
+function post(url, form) {
+  return fetch(url, {method: "POST", body: new URLSearchParams(new FormData(form))})
+    .then(function (r) { return r.json().then(function (d) {
+      if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Please check your details");
+      return d; }); });
+}
+var err = document.getElementById("err");
+document.getElementById("f1").addEventListener("submit", function (e) {
+  e.preventDefault(); err.textContent = ""; var b = e.target.querySelector("button"); b.disabled = true;
+  post("/operator/signup", e.target).then(function (d) {
+    document.getElementById("cid").value = d.challenge_id;
+    document.getElementById("hint").textContent = "We sent a code to " + d.phone_hint + ".";
+    e.target.classList.add("hidden"); document.getElementById("f2").classList.remove("hidden");
+  }).catch(function (x) { err.textContent = x.message; }).finally(function () { b.disabled = false; });
+});
+document.getElementById("f2").addEventListener("submit", function (e) {
+  e.preventDefault(); err.textContent = ""; var b = e.target.querySelector("button"); b.disabled = true;
+  post("/operator/signup/verify", e.target)
+    .then(function () { location = "/operator/settings-page"; })
+    .catch(function (x) { err.textContent = x.message; b.disabled = false; });
+});
+</script></body></html>

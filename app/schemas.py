@@ -107,3 +107,12 @@ class RadiusAcctIn(BaseModel):
     bytes_in: int = 0
     bytes_out: int = 0
     terminate_cause: str = ""
+
+class PackageUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    price_kes: int | None = Field(default=None, ge=0)
+    duration_seconds: int | None = Field(default=None, gt=0)
+    speed_down_kbps: int | None = Field(default=None, gt=0)
+    speed_up_kbps: int | None = Field(default=None, gt=0)
+    is_pausable: bool | None = None
+    active: bool | None = None    

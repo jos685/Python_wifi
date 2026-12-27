@@ -12,6 +12,8 @@ from app.models import Operator, Package
 from app.phone import normalize_ke_phone
 from app.services import checkout
 from app.services import payments as py_svc
+from app.themes import FRESH_VARS, THEMES, get_theme
+
 
 router = APIRouter(tags=["portal"])
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent.parent / "templates")
@@ -27,12 +29,13 @@ def duration_label(seconds: int) -> str:
 
 async def _operator(session: AsyncSession, slug: str) -> Operator:
     op = (await session.execute(select(Operator).where(Operator.slug == slug))).scalar_one_or_none()
-    if op is None:
+    if op is None or op.status != "active":
         raise HTTPException(404, "Network not found")
     return op
 
 
-async def _render(request, session, operator, mac=None, error=None, status_code=200, notice=None):
+async def _render(request, session, operator, mac=None, error=None, status_code=200,
+                  notice=None, preview=None):
     rows = (await session.execute(
         select(Package)
         .where(Package.operator_id == operator.id, Package.active.is_(True))
@@ -44,18 +47,21 @@ async def _render(request, session, operator, mac=None, error=None, status_code=
         "speed": f"{p.speed_down_kbps // 1000} Mbps" if p.speed_down_kbps else None,
         "pausable": p.is_pausable,
     } for p in rows]
+
+    theme = get_theme(preview if preview in THEMES else operator.theme)
     return templates.TemplateResponse(
-        request, "portal.html",
+        request, theme["template"],
         {"operator": operator, "packages": packages, "mac": mac or "",
-         "error": error, "notice": notice},
+         "error": error, "notice": notice, "theme": FRESH_VARS},
         status_code=status_code,
     )
 
 
 @router.get("/w/{slug}", response_class=HTMLResponse)
 async def portal(request: Request, slug: str, mac: str | None = Query(None),
+                 theme: str | None = Query(None),
                  session: AsyncSession = Depends(get_session)):
-    return await _render(request, session, await _operator(session, slug), mac)
+    return await _render(request, session, await _operator(session, slug), mac, preview=theme)
 
 
 @router.post("/w/{slug}/pay", response_class=HTMLResponse)
@@ -88,7 +94,7 @@ async def pay(request: Request, slug: str, package_id: uuid.UUID = Form(),
     if wants_json:
         return JSONResponse({"order_id": str(order.id), "amount": order.amount_kes})
     return templates.TemplateResponse(
-        request, "waiting.html", {"operator": operator, "order": order, "slug": slug})
+        request, "customer/waiting.html", {"operator": operator, "order": order, "slug": slug})
 
 
 @router.post("/w/{slug}/redeem", response_class=HTMLResponse)

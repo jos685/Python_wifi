@@ -1,33 +1,27 @@
-import hmac
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
-from app.config import settings
 from app.db import get_session
 from app.models import Order
 from app.services import checkout
 
-
 router = APIRouter(tags=["payments"])
 
-
-@router.post("/payments/mpesa/callback/{secret}")
-async def mpesa_callback(
-    secret: str, request: Request, session: AsyncSession = Depends(get_session)
-):
-    expected = settings.mpesa_callback_secret
-    if not expected or not hmac.compare_digest(secret, expected):
+@router.post("/payments/mpesa/callback/{token}")
+async def mpesa_callback(token: str, request: Request,
+                         session: AsyncSession = Depends(get_session)):
+    owner = await checkout.authenticate_callback(session, token)
+    if owner is None:
         raise HTTPException(404)
-
     try:
         payload = await request.json()
     except ValueError:
         raise HTTPException(400, "Invalid JSON")
-
-    await checkout.handle_mpesa_callback(session, payload)
+    platform, operator_id = owner
+    await checkout.handle_mpesa_callback(session, payload, platform=platform, operator_id=operator_id)
     await session.commit()
     return {"ResultCode": 0, "ResultDesc": "Accepted"}
 

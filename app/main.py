@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_session
-from app.routers import entitlements, operators, packages, radius, portal, payments
+from app.routers import radius, portal, payments, auth, operator_packages, operator_pages, operator_settings, operator_verification, operator_payments, operator_routers 
 
 
 @asynccontextmanager
@@ -33,12 +33,17 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
-app.include_router(operators.router)
-app.include_router(packages.router)
-app.include_router(entitlements.router)
+
 app.include_router(radius.router)
 app.include_router(portal.router)
 app.include_router(payments.router)
+app.include_router(auth.router)
+app.include_router(operator_packages.router)
+app.include_router(operator_pages.router)
+app.include_router(operator_settings.router)
+app.include_router(operator_verification.router)
+app.include_router(operator_payments.router)
+app.include_router(operator_routers.router)
 
 app.mount(
     "/static",

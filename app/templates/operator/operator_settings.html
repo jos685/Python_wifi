@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings · {{ operator.name }}</title><link rel="stylesheet" href="/static/operator.css"></head>
+<body>
+<div class="nav"><b>{{ operator.name }}</b>
+  <span><a href="/operator/dashboard">Packages</a><a href="/operator/setup">Setup</a><a href="#" id="logout">Log out</a></span></div>
+<div class="wide">
+  {% if operator.status != "active" %}
+  <div class="banner">Your network is awaiting approval. Your customer page goes live once it is approved.</div>
+  {% endif %}
+
+  <div class="panel">
+    <h2>Branding and theme</h2>
+    <form id="brand">
+      <label>Business name<input id="name" required minlength="2" maxlength="120"></label>
+      <label>Brand colour<input id="color" type="color"></label>
+      <label>Page theme</label><div class="themes" id="themes"></div>
+      <button style="margin-top:14px">Save changes</button>
+      <div id="msg"></div>
+    </form>
+    <hr style="border:0;border-top:1px solid #eef1ec;margin:18px 0">
+    <label>Logo (PNG, JPG or WEBP, under 500 KB)<input id="logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+    <img id="logoprev" class="logo-prev" alt="" hidden>
+    <button id="logobtn" type="button" style="margin-top:10px">Upload logo</button>
+    <p class="sub" style="margin-top:12px">Your customer page: <a id="pageurl" target="_blank" rel="noopener" href="#"></a></p>
+  </div>
+
+  <div class="panel soon"><h2>Routers <small>(coming soon)</small></h2>
+    <p class="sub">Add your MikroTik, get its setup script and see it online.</p></div>
+  <div class="panel soon"><h2>Payments <small>(coming soon)</small></h2>
+    <p class="sub">Connect your own till or paybill so customers pay you directly.</p></div>
+</div>
+<script>
+function api(path, opts) {
+  return fetch(path, opts).then(function (r) {
+    if (r.status === 401) { location = "/operator/login"; }
+    return r.json().then(function (d) { return {ok: r.ok, d: d}; });
+  });
+}
+function say(text, good) {
+  var m = document.getElementById("msg"); m.textContent = text; m.className = good ? "ok" : "err";
+}
+function showLogo(url) {
+  var i = document.getElementById("logoprev");
+  if (url) { i.src = url; i.hidden = false; }
+}
+function load() {
+  api("/operator/settings").then(function (res) {
+    var s = res.d;
+    document.getElementById("name").value = s.name;
+    document.getElementById("color").value = s.brand_color;
+    showLogo(s.logo_url);
+    var link = document.getElementById("pageurl");
+    link.href = "/w/" + s.slug; link.textContent = "/w/" + s.slug;
+    var box = document.getElementById("themes"); box.textContent = "";
+    s.themes.forEach(function (t) {
+      var l = document.createElement("label"), i = document.createElement("input");
+      i.type = "radio"; i.name = "theme"; i.value = t.key; i.checked = (t.key === s.theme);
+      var c = document.createElement("div"); c.className = "theme-card";
+      var sw = document.createElement("div"); sw.className = "sw";
+      t.swatch.forEach(function (col) { var d = document.createElement("i"); d.style.background = col; sw.appendChild(d); });
+      c.appendChild(sw); c.appendChild(document.createTextNode(t.label));
+      var a = document.createElement("a");
+      a.href = "/w/" + s.slug + "?theme=" + encodeURIComponent(t.key);
+      a.target = "_blank"; a.rel = "noopener"; a.textContent = "Preview";
+      a.style.cssText = "display:block;margin-top:6px;font-size:.78rem;color:#0a7d3b";
+      c.appendChild(a);
+      l.appendChild(i); l.appendChild(c); box.appendChild(l);
+    });
+  });
+}
+document.getElementById("brand").addEventListener("submit", function (e) {
+  e.preventDefault();
+  var chosen = document.querySelector('input[name="theme"]:checked');
+  api("/operator/settings", {method: "PATCH", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({name: document.getElementById("name").value,
+      brand_color: document.getElementById("color").value, theme: chosen ? chosen.value : null})
+  }).then(function (res) { say(res.ok ? "Saved." : "Could not save. Check the values.", res.ok); });
+});
+document.getElementById("logobtn").addEventListener("click", function () {
+  var f = document.getElementById("logo").files[0];
+  if (!f) { say("Choose an image first.", false); return; }
+  if (f.size > 10 * 1024 * 1024) { say("Logo too large. The maximum size is 5 MB.", false); return; }
+  var fd = new FormData(); fd.append("file", f);
+  api("/operator/settings/logo", {method: "POST", body: fd}).then(function (res) {
+    if (res.ok) { showLogo(res.d.logo_url); say("Logo updated.", true); }
+    else { say(typeof res.d.detail === "string" ? res.d.detail : "Upload failed.", false); }
+  });
+});
+document.getElementById("logout").onclick = function (e) {
+  e.preventDefault(); api("/operator/logout", {method: "POST"}).then(function () { location = "/operator/login"; });
+};
+load();
+</script></body></html>

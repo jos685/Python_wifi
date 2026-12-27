@@ -1,0 +1,104 @@
+<script>
+  var form = document.getElementById("payform");
+  var phone = document.getElementById("phone");
+  var viewForm = document.getElementById("view-form");
+  var viewWait = document.getElementById("view-wait");
+  var paybtn = document.getElementById("paybtn");
+  var retry = document.getElementById("wretry");
+  var timer = null;
+
+  function view(which) { viewForm.hidden = which !== "form"; viewWait.hidden = which !== "wait"; }
+  function openSheet(label) {
+    document.getElementById("sheetsum").textContent = label;
+    document.getElementById("formerr").textContent = "";
+    paybtn.disabled = false;
+    view("form");
+    document.body.classList.add("sheet-open");
+    phone.required = true;
+    setTimeout(function () { phone.focus(); }, 250);
+  }
+  function closeSheet() {
+    clearTimeout(timer);
+    document.body.classList.remove("sheet-open");
+    phone.required = false;
+  }
+  function waitShow(title, msg, finished, canRetry, connecting) {
+    document.getElementById("wtitle").textContent = title;
+    document.getElementById("wmsg").textContent = msg;
+    viewWait.classList.toggle("done", !!finished);
+    viewWait.classList.toggle("connecting", !!connecting);
+    retry.hidden = !canRetry;
+  }
+  function setLogin(open) { document.body.classList.toggle("login-open", open); }
+
+  var loginOpen = document.getElementById("loginopen");
+  if (loginOpen) loginOpen.addEventListener("click", function () { setLogin(true); });
+  ["loginclose", "loginok", "loginbg"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener("click", function () { setLogin(false); });
+  });
+
+  function poll(orderId, tries) {
+    fetch("/orders/" + encodeURIComponent(orderId) + "/status")
+      .then(function (r) { if (!r.ok) throw new Error("status"); return r.json(); })
+      .then(function (d) {
+        if (d.status === "paid") { waitShow("Payment received", "Your connection is being activated.", true, false, true); return; }
+        if (d.status === "failed") { waitShow("Payment not completed", "The payment was cancelled or failed. You can try again.", true, true, false); return; }
+        if (d.status === "needs_review") { waitShow("We're checking your payment", "Please keep your confirmation message.", true, false, false); return; }
+        if (tries < 40) { timer = setTimeout(function () { poll(orderId, tries + 1); }, 3000); }
+        else { waitShow("Still waiting", "If you already paid, close this window and use the restore form.", true, true, false); }
+      })
+      .catch(function () {
+        if (tries < 40) timer = setTimeout(function () { poll(orderId, tries + 1); }, 4000);
+        else waitShow("Unable to confirm yet", "Check your payment message, then use the restore form.", true, true, false);
+      });
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!form.querySelector('input[name="package_id"]:checked')) return;
+    paybtn.disabled = true;
+    document.getElementById("formerr").textContent = "";
+    view("wait");
+    waitShow("Contacting M-Pesa", "Please wait while we send a payment prompt to your phone.", false, false, true);
+    fetch(form.action, { method: "POST", headers: { "Accept": "application/json" },
+                         body: new URLSearchParams(new FormData(form)) })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          view("form");
+          document.getElementById("formerr").textContent = res.d.error || "Something went wrong. Please try again.";
+          paybtn.disabled = false;
+          return;
+        }
+        waitShow("Check your phone", "Enter your M-Pesa PIN to pay KES " + res.d.amount + ".", false, false, true);
+        poll(res.d.order_id, 0);
+      })
+      .catch(function () {
+        view("form");
+        document.getElementById("formerr").textContent = "Network problem. Please try again.";
+        paybtn.disabled = false;
+      });
+  });
+
+  retry.addEventListener("click", function () {
+    var sel = form.querySelector('input[name="package_id"]:checked');
+    openSheet(sel ? sel.getAttribute("data-label") : "");
+  });
+  form.querySelectorAll(".opt").forEach(function (opt) {
+    opt.addEventListener("click", function (e) {
+      var radio = opt.querySelector('input[name="package_id"]');
+      if (!radio) return;
+      radio.checked = true;
+      openSheet(radio.getAttribute("data-label"));
+      e.preventDefault();
+    });
+  });
+  document.getElementById("sheetclose").addEventListener("click", closeSheet);
+  document.getElementById("sheetbg").addEventListener("click", closeSheet);
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    setLogin(false);
+    if (document.body.classList.contains("sheet-open")) closeSheet();
+  });
+</script>

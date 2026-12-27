@@ -1,0 +1,5 @@
+<form class="redeem-form" method="post" action="/w/{{ operator.slug }}/redeem">
+  <input type="hidden" name="mac" value="{{ mac }}">
+  <input type="text" name="code" placeholder="M-Pesa confirmation code" aria-label="M-Pesa confirmation code" autocapitalize="characters" required>
+  <button type="submit">Restore my connection</button>
+</form>

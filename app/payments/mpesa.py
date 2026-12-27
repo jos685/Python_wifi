@@ -1,4 +1,7 @@
 import base64
+import logging
+import time
+from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -6,86 +9,94 @@ import httpx
 
 from app.config import settings
 
-BASE_URLS = {
-    "sandbox": "https://sandbox.safaricom.co.ke",
-    "production": "https://api.safaricom.co.ke",
-}
+logger = logging.getLogger("uvicorn.error")
+BASE_URLS = {"sandbox": "https://sandbox.safaricom.co.ke", "production": "https://api.safaricom.co.ke"}
 
 
 class MpesaError(Exception):
     pass
 
 
-def _base() -> str:
-    return BASE_URLS[settings.mpesa_env]
+@dataclass(frozen=True)
+class Creds:
+    env: str
+    consumer_key: str
+    consumer_secret: str
+    shortcode: str
+    party_b: str
+    passkey: str
+    transaction_type: str
+    callback_url: str
 
 
-async def _get_token(client: httpx.AsyncClient) -> str:
+def platform_creds() -> Creds:
+    return Creds(
+        settings.mpesa_env, settings.mpesa_consumer_key, settings.mpesa_consumer_secret,
+        settings.mpesa_shortcode, settings.mpesa_party_b or settings.mpesa_shortcode,
+        settings.mpesa_passkey, settings.mpesa_transaction_type,
+        f"{settings.mpesa_callback_base_url}/payments/mpesa/callback/{settings.mpesa_callback_secret}",
+    )
+
+
+_tokens: dict[tuple[str, str], tuple[str, float]] = {}
+
+
+def forget_tokens() -> None:
+    _tokens.clear()
+
+
+async def get_token(client: httpx.AsyncClient, c: Creds, force: bool = False) -> str:
+    key = (c.env, c.consumer_key)
+    cached = _tokens.get(key)
+    if cached and not force and time.time() < cached[1]:
+        return cached[0]
     r = await client.get(
-        f"{_base()}/oauth/v1/generate",
+        f"{BASE_URLS[c.env]}/oauth/v1/generate",
         params={"grant_type": "client_credentials"},
-        auth=(settings.mpesa_consumer_key, settings.mpesa_consumer_secret),
+        auth=(c.consumer_key, c.consumer_secret),
     )
     if r.status_code != 200:
         raise MpesaError(f"Could not get Daraja token ({r.status_code})")
-    return r.json()["access_token"]
+    data = r.json()
+    _tokens[key] = (data["access_token"], time.time() + int(data.get("expires_in", 3600)) - 60)
+    return _tokens[key][0]
 
 
-async def stk_push(phone_e164: str, amount: int, reference: str, description: str) -> dict:
-    timestamp = datetime.now(ZoneInfo("Africa/Nairobi")).strftime("%Y%m%d%H%M%S")
-    password = base64.b64encode(
-        f"{settings.mpesa_shortcode}{settings.mpesa_passkey}{timestamp}".encode()
-    ).decode()
-    msisdn = phone_e164.lstrip("+")  # Daraja wants 2547XXXXXXXX
+async def check_credentials(c: Creds) -> None:
+    async with httpx.AsyncClient(timeout=15) as client:
+        await get_token(client, c, force=True)
 
+
+def _password(c: Creds) -> tuple[str, str]:
+    ts = datetime.now(ZoneInfo("Africa/Nairobi")).strftime("%Y%m%d%H%M%S")
+    return base64.b64encode(f"{c.shortcode}{c.passkey}{ts}".encode()).decode(), ts
+
+
+async def stk_push(c: Creds, phone_e164: str, amount: int, reference: str, description: str) -> dict:
+    password, ts = _password(c)
+    msisdn = phone_e164.lstrip("+")
     body = {
-        "BusinessShortCode": settings.mpesa_shortcode,
-        "Password": password,
-        "Timestamp": timestamp,
-        "TransactionType": settings.mpesa_transaction_type,
-        "PartyB": settings.mpesa_party_b or settings.mpesa_shortcode,
-        "Amount": amount,
-        "PartyA": msisdn,
-        "PhoneNumber": msisdn,
-        "CallBackURL": f"{settings.mpesa_callback_base_url}/payments/mpesa/callback/{settings.mpesa_callback_secret}",
-        "AccountReference": reference[:12],
-        "TransactionDesc": description[:13],
+        "BusinessShortCode": c.shortcode, "Password": password, "Timestamp": ts,
+        "TransactionType": c.transaction_type, "PartyB": c.party_b, "Amount": amount,
+        "PartyA": msisdn, "PhoneNumber": msisdn, "CallBackURL": c.callback_url,
+        "AccountReference": reference[:12], "TransactionDesc": description[:13],
     }
-    
-    import logging
-    logging.getLogger("uvicorn.error").warning(
-        "STK CallBackURL host = %s", settings.mpesa_callback_base_url
-    )
-
     async with httpx.AsyncClient(timeout=20) as client:
-        token = await _get_token(client)
-        r = await client.post(
-            f"{_base()}/mpesa/stkpush/v1/processrequest",
-            json=body,
-            headers={"Authorization": f"Bearer {token}"},
-        )
+        token = await get_token(client, c)
+        r = await client.post(f"{BASE_URLS[c.env]}/mpesa/stkpush/v1/processrequest",
+                              json=body, headers={"Authorization": f"Bearer {token}"})
     data = r.json() if r.content else {}
     if r.status_code != 200 or data.get("ResponseCode") != "0":
         raise MpesaError(data.get("errorMessage") or data.get("ResponseDescription") or "STK push failed")
-    return data  # contains CheckoutRequestID and MerchantRequestID
+    return data
 
 
-async def stk_query(checkout_request_id: str) -> dict:
-    timestamp = datetime.now(ZoneInfo("Africa/Nairobi")).strftime("%Y%m%d%H%M%S")
-    password = base64.b64encode(
-        f"{settings.mpesa_shortcode}{settings.mpesa_passkey}{timestamp}".encode()
-    ).decode()
-    body = {
-        "BusinessShortCode": settings.mpesa_shortcode,
-        "Password": password,
-        "Timestamp": timestamp,
-        "CheckoutRequestID": checkout_request_id,
-    }
+async def stk_query(c: Creds, checkout_request_id: str) -> dict:
+    password, ts = _password(c)
+    body = {"BusinessShortCode": c.shortcode, "Password": password, "Timestamp": ts,
+            "CheckoutRequestID": checkout_request_id}
     async with httpx.AsyncClient(timeout=15) as client:
-        token = await _get_token(client)
-        r = await client.post(
-            f"{_base()}/mpesa/stkpushquery/v1/query",
-            json=body,
-            headers={"Authorization": f"Bearer {token}"},
-        )
-    return r.json() if r.content else {}    
+        token = await get_token(client, c)
+        r = await client.post(f"{BASE_URLS[c.env]}/mpesa/stkpushquery/v1/query",
+                              json=body, headers={"Authorization": f"Bearer {token}"})
+    return r.json() if r.content else {}
