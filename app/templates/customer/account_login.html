@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer login</title><link rel="stylesheet" href="/static/operator.css"></head>
+<body class="center"><div class="card">
+  <form id="f1">
+    <h1>Log in or sign up</h1><p class="sub">Enter your phone number. We will text you a code.</p>
+    <label>Phone number<input name="phone" type="tel" inputmode="numeric" placeholder="07XX XXX XXX" required></label>
+    <button>Send code</button>
+  </form>
+  <form id="f2" class="hidden">
+    <h1>Enter your code</h1><p class="sub" id="hint"></p>
+    <input type="hidden" name="challenge_id" id="cid">
+    <label>6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+    <button>Continue</button>
+  </form>
+  <div class="err" id="err"></div>
+</div>
+<script>
+function post(url, form) {
+  return fetch(url, {method: "POST", body: new URLSearchParams(new FormData(form))})
+    .then(function (r) { return r.json().then(function (d) {
+      if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Please check your details");
+      return d; }); });
+}
+var err = document.getElementById("err");
+document.getElementById("f1").addEventListener("submit", function (e) {
+  e.preventDefault(); err.textContent = ""; var b = e.target.querySelector("button"); b.disabled = true;
+  post("/account/start", e.target).then(function (d) {
+    document.getElementById("cid").value = d.challenge_id;
+    document.getElementById("hint").textContent = "We sent a code to " + d.phone_hint + ".";
+    e.target.classList.add("hidden"); document.getElementById("f2").classList.remove("hidden");
+  }).catch(function (x) { err.textContent = x.message; }).finally(function () { b.disabled = false; });
+});
+document.getElementById("f2").addEventListener("submit", function (e) {
+  e.preventDefault(); err.textContent = ""; var b = e.target.querySelector("button"); b.disabled = true;
+  post("/account/verify", e.target).then(function () { location = "/account"; })
+    .catch(function (x) { err.textContent = x.message; b.disabled = false; });
+});
+</script></body></html>

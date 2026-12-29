@@ -58,9 +58,9 @@
   <section class="panel"><h2>Already paid?</h2>
     <p class="hint">Paste the M-Pesa code from your SMS and we will reconnect you.</p>
     {% include "shared/_redeem.html" %}</section>
-  <section class="panel"><h2>Have an account? <span class="badge">Coming soon</span></h2>
-    <p class="hint">Log in to <b>pause</b> a session or <b>watch ads</b> for free minutes.</p>
-    <button type="button" id="loginopen" style="margin-top:12px">Log in to your account</button></section>
+  <section class="panel">
+    {% include "shared/_account_box.html" %}
+  </section>
 </main>
 {% include "shared/_login_sheet.html" %}
 {% include "shared/_portal_js.html" %}

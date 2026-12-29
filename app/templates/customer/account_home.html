@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My WiFi</title><link rel="stylesheet" href="/static/operator.css">
+<style>
+ .ent{border:1px solid #e5eae4;border-radius:14px;padding:14px;margin-top:12px}
+ .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+ .state{font-size:.72rem;padding:3px 10px;border-radius:99px;background:#e6f6ec;color:#185b39;text-transform:capitalize}
+ .state.paused{background:#fff7e0;color:#7a5b00}.state.exhausted,.state.expired{background:#eee;color:#555}
+ .bar{height:8px;background:#eef1ec;border-radius:99px;margin:10px 0;overflow:hidden}
+ .bar i{display:block;height:100%;background:#0a7d3b}
+ .ent button{width:auto;padding:10px 18px}
+</style></head>
+<body>
+<div class="nav"><b>My WiFi</b><span><span id="who"></span><a href="#" id="logout">Log out</a></span></div>
+<div class="wide">
+  <div class="panel"><h2>My time</h2><div id="msg"></div><div id="list">Loading...</div></div>
+</div>
+<script>
+function api(path, opts) {
+  return fetch(path, opts).then(function (r) {
+    if (r.status === 401) { location = "/account/login"; }
+    return r.json().catch(function () { return {}; }).then(function (d) { return {ok: r.ok, d: d}; });
+  });
+}
+function fmt(s) {
+  var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return (d ? d + "d " : "") + (h ? h + "h " : "") + m + "m";
+}
+function say(t, good) { var m = document.getElementById("msg"); m.textContent = t; m.className = good ? "ok" : "err"; }
+function act(id, what) {
+  api("/account/api/entitlements/" + id + "/" + what, {method: "POST"}).then(function (r) {
+    if (r.ok) { say(what === "pause" ? "Paused. Your time is saved." : "Resumed.", true); load(); }
+    else { say(typeof r.d.detail === "string" ? r.d.detail : "Could not do that.", false); }
+  });
+}
+function load() {
+  api("/account/api/me").then(function (r) {
+    if (!r.ok) return;
+    document.getElementById("who").textContent = r.d.phone + " · ";
+    var box = document.getElementById("list"); box.textContent = "";
+    if (!r.d.entitlements.length) { box.textContent = "You have no WiFi time yet."; return; }
+    r.d.entitlements.forEach(function (e) {
+      var c = document.createElement("div"); c.className = "ent";
+      var top = document.createElement("div"); top.className = "top";
+      var t = document.createElement("b"); t.textContent = e.title;
+      var s = document.createElement("span"); s.className = "state " + e.state; s.textContent = e.state;
+      top.appendChild(t); top.appendChild(s); c.appendChild(top);
+      var bar = document.createElement("div"); bar.className = "bar";
+      var fill = document.createElement("i"); fill.style.width = Math.round(100 * e.seconds_remaining / e.seconds_total) + "%";
+      bar.appendChild(fill); c.appendChild(bar);
+      var info = document.createElement("div"); info.className = "sub";
+      info.textContent = fmt(e.seconds_remaining) + " left of " + fmt(e.seconds_total) + " · use by " + new Date(e.expires_at).toLocaleDateString();
+      c.appendChild(info);
+      if (e.state === "paused" && e.pause_expires_at) {
+        var p = document.createElement("div"); p.className = "sub";
+        p.textContent = "Resume before " + new Date(e.pause_expires_at).toLocaleString() + " or this time expires.";
+        c.appendChild(p);
+      }
+      if (e.can_pause) { var b = document.createElement("button"); b.textContent = "Pause"; b.onclick = function () { act(e.id, "pause"); }; c.appendChild(b); }
+      if (e.can_resume) { var b2 = document.createElement("button"); b2.textContent = "Resume"; b2.onclick = function () { act(e.id, "resume"); }; c.appendChild(b2); }
+      box.appendChild(c);
+    });
+  });
+}
+document.getElementById("logout").onclick = function (e) {
+  e.preventDefault(); api("/account/logout", {method: "POST"}).then(function () { location = "/account/login"; });
+};
+load();
+</script></body></html>

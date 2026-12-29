@@ -1,13 +1,70 @@
 <div class="sheet-bg" id="loginbg" style="z-index:30"></div>
 <div class="sheet" id="loginsheet" role="dialog" aria-modal="true" aria-labelledby="login-title" style="z-index:31">
   <button type="button" class="sheet-close" id="loginclose" aria-label="Close">&times;</button>
-  <div class="sheet-kicker">Coming soon</div>
-  <h3 id="login-title">Accounts are on the way</h3>
-  <div class="sum">Soon you'll be able to log in to:</div>
-  <ul class="soon-list">
-    <li><b>Pause</b> your time and continue later</li>
-    <li><b>Watch ads</b> to earn free minutes</li>
-    <li>Switch devices without paying again</li>
-  </ul>
-  <button type="button" id="loginok" style="margin-top:18px">Got it</button>
+
+  <div id="lg-choose">
+    <div class="sheet-kicker">Log in</div>
+    <h3 id="login-title">Who is logging in?</h3>
+    <div class="sum">Pick the one that fits you.</div>
+    <a class="choice" href="#" id="lg-cust"><b>I'm a customer</b><span>Pause time, see my packages</span></a>
+    <a class="choice" href="/operator/login"><b>I run a WiFi business</b><span>Manage packages and payments</span></a>
+  </div>
+
+  <div id="lg-phone" hidden>
+    <div class="sheet-kicker">Customer</div>
+    <h3>Enter your phone number</h3>
+    <div class="sum">We will text you a code.</div>
+    <form id="lg-f1" class="redeem-form">
+      <input type="tel" name="phone" inputmode="numeric" autocomplete="tel" placeholder="07XX XXX XXX" required>
+      <button type="submit">Send code</button>
+    </form>
+  </div>
+
+  <div id="lg-code" hidden>
+    <div class="sheet-kicker">Customer</div>
+    <h3>Enter your code</h3>
+    <div class="sum" id="lg-hint"></div>
+    <form id="lg-f2" class="redeem-form">
+      <input type="hidden" name="challenge_id" id="lg-cid">
+      <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" required>
+      <button type="submit">Log in</button>
+    </form>
+  </div>
+
+  <div class="err" id="lg-err" role="alert"></div>
+  <button type="button" id="lg-back" hidden style="margin-top:12px;background:none;color:var(--brand)">&larr; Back</button>
 </div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function show(step) {
+    ["lg-choose", "lg-phone", "lg-code"].forEach(function (s) { $(s).hidden = s !== step; });
+    $("lg-back").hidden = step === "lg-choose";
+    $("lg-err").textContent = "";
+  }
+  function post(url, form) {
+    return fetch(url, {method: "POST", body: new URLSearchParams(new FormData(form))})
+      .then(function (r) { return r.json().then(function (d) {
+        if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Please check your details");
+        return d; }); });
+  }
+  $("lg-cust").addEventListener("click", function (e) { e.preventDefault(); show("lg-phone"); });
+  $("lg-back").addEventListener("click", function () { show("lg-choose"); });
+  $("loginopen").addEventListener("click", function () { show("lg-choose"); });
+
+  $("lg-f1").addEventListener("submit", function (e) {
+    e.preventDefault(); var b = e.target.querySelector("button"); b.disabled = true;
+    post("/account/start", e.target).then(function (d) {
+      $("lg-cid").value = d.challenge_id;
+      $("lg-hint").textContent = "We sent a code to " + d.phone_hint + ".";
+      show("lg-code");
+    }).catch(function (x) { $("lg-err").textContent = x.message; }).finally(function () { b.disabled = false; });
+  });
+  $("lg-f2").addEventListener("submit", function (e) {
+    e.preventDefault(); var b = e.target.querySelector("button"); b.disabled = true;
+    post("/account/verify", e.target).then(function () { location = "/account"; })
+      .catch(function (x) { $("lg-err").textContent = x.message; b.disabled = false; });
+  });
+})();
+</script>

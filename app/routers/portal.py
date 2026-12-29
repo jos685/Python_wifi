@@ -12,7 +12,7 @@ from app.models import Operator, Package
 from app.phone import normalize_ke_phone
 from app.services import checkout
 from app.services import payments as py_svc
-from app.themes import FRESH_VARS, THEMES, get_theme
+from app.themes import THEMES, get_theme
 
 
 router = APIRouter(tags=["portal"])
@@ -52,7 +52,7 @@ async def _render(request, session, operator, mac=None, error=None, status_code=
     return templates.TemplateResponse(
         request, theme["template"],
         {"operator": operator, "packages": packages, "mac": mac or "",
-         "error": error, "notice": notice, "theme": FRESH_VARS},
+         "error": error, "notice": notice},
         status_code=status_code,
     )
 

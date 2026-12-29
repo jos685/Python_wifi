@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reset password</title><link rel="stylesheet" href="/static/operator.css"></head>
+<body class="center"><div class="card">
+  <form id="f1">
+    <h1>Forgot password</h1><p class="sub">Enter your email. We will text a code to the phone on your account.</p>
+    <label>Email<input name="email" type="email" required></label>
+    <button>Send code</button>
+  </form>
+  <form id="f2" class="hidden">
+    <h1>Set a new password</h1><p class="sub" id="hint"></p>
+    <input type="hidden" name="challenge_id" id="cid">
+    <label>6-digit code<input name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></label>
+    <label>New password (10+ characters)<input name="password" type="password" minlength="10" autocomplete="new-password" required></label>
+    <button>Change password</button>
+  </form>
+  <div class="err" id="err"></div><div class="ok" id="ok"></div>
+  <p class="sub" style="margin-top:14px"><a href="/operator/login">Back to login</a></p>
+</div>
+<script>
+function post(url, form) {
+  return fetch(url, {method: "POST", body: new URLSearchParams(new FormData(form))})
+    .then(function (r) { return r.json().then(function (d) {
+      if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Please check your details");
+      return d; }); });
+}
+var err = document.getElementById("err");
+document.getElementById("f1").addEventListener("submit", function (e) {
+  e.preventDefault(); err.textContent = ""; var b = e.target.querySelector("button"); b.disabled = true;
+  post("/operator/forgot", e.target).then(function (d) {
+    document.getElementById("cid").value = d.challenge_id;
+    document.getElementById("hint").textContent = "If that account exists, a code was sent to " + d.phone_hint + ".";
+    e.target.classList.add("hidden"); document.getElementById("f2").classList.remove("hidden");
+  }).catch(function (x) { err.textContent = x.message; }).finally(function () { b.disabled = false; });
+});
+document.getElementById("f2").addEventListener("submit", function (e) {
+  e.preventDefault(); err.textContent = ""; var b = e.target.querySelector("button"); b.disabled = true;
+  post("/operator/forgot/verify", e.target).then(function () {
+    e.target.classList.add("hidden");
+    document.getElementById("ok").textContent = "Password changed. Redirecting to login...";
+    setTimeout(function () { location = "/operator/login"; }, 1500);
+  }).catch(function (x) { err.textContent = x.message; b.disabled = false; });
+});
+</script></body></html>

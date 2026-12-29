@@ -1,3 +1,4 @@
+#limiting the number of counts an intsance happens e.g login, requesting code to avoid exploitation and brute force
 import time
 from collections import defaultdict
 
@@ -18,5 +19,8 @@ class FailureLimiter:
     def fail(self, key):
         self.hits[key].append(time.time())
 
-
+#
 login_limiter = FailureLimiter()
+
+# counts every "send me a code" request per IP, to stop SMS-bombing and SMS cost abuse
+otp_limiter = FailureLimiter(limit=10, window=900)

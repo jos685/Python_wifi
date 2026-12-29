@@ -53,6 +53,7 @@ class Customer(Base):  # these are people buying hourly, daily, weekly wifi from
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     phone_e164: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

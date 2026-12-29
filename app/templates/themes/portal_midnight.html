@@ -63,9 +63,9 @@
     <aside class="side">
       <section class="panel"><h3>Already paid?</h3>
         <p class="hint">Restore your access with your M-Pesa confirmation code.</p>{% include "shared/_redeem.html" %}</section>
-      <section class="panel"><h3>Have an account? <span class="badge">Coming soon</span></h3>
-        <p class="hint">Pause sessions and earn free minutes.</p>
-        <button type="button" id="loginopen" style="margin-top:12px">Log in to your account</button></section>
+      <section class="panel">
+        {% include "shared/_account_box.html" %}
+      </section>
     </aside>
   </div>
 </main>

@@ -1,3 +1,5 @@
+# registration of every possible routes in our system
+
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -8,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_session
-from app.routers import radius, portal, payments, auth, operator_packages, operator_pages, operator_settings, operator_verification, operator_payments, operator_routers 
+from app.routers import radius, portal, payments, auth, operator_packages, operator_pages, operator_settings, operator_verification, operator_payments, operator_routers, customer_account
 
 
 @asynccontextmanager
@@ -44,6 +46,7 @@ app.include_router(operator_settings.router)
 app.include_router(operator_verification.router)
 app.include_router(operator_payments.router)
 app.include_router(operator_routers.router)
+app.include_router(customer_account.router)
 
 app.mount(
     "/static",

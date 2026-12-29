@@ -44,3 +44,7 @@ async def settings_page(request: Request, session: AsyncSession = Depends(get_se
 @router.get("/operator/setup", response_class=HTMLResponse)
 async def setup_page(request: Request, session: AsyncSession = Depends(get_session)):
     return await _private(request, session, "operator/operator_setup.html")
+
+@router.get("/operator/forgot", response_class=HTMLResponse)
+async def forgot_page(request: Request):
+    return templates.TemplateResponse(request, "operator/operator_forgot.html", {})   

@@ -1,3 +1,5 @@
+#authentication of the system 
+
 import re
 import secrets
 import uuid
@@ -14,7 +16,7 @@ from app.db import get_session
 from app.deps import current_user
 from app.models import Operator, OperatorUser, OtpCode
 from app.phone import normalize_ke_phone
-from app.ratelimit import login_limiter
+from app.ratelimit import login_limiter, otp_limiter
 from app.security import COOKIE_NAME, MAX_AGE, hash_password, make_token, verify_password
 
 router = APIRouter(prefix="/operator", tags=["operator-auth"])
@@ -172,3 +174,44 @@ async def logout(response: Response):
 @router.get("/me")
 async def me(user: OperatorUser = Depends(current_user)):
     return {"email": user.email, "operator_id": str(user.operator_id), "role": user.role}
+
+
+@router.post("/forgot")
+async def forgot(request: Request, email: str = Form(),
+                 session: AsyncSession = Depends(get_session)):
+    ip = request.client.host if request.client else "-"
+    if otp_limiter.blocked(ip):
+        raise HTTPException(429, "Too many requests. Try again later.")
+    otp_limiter.fail(ip)
+
+    user = (await session.execute(
+        select(OperatorUser).where(OperatorUser.email == email.strip().lower())
+    )).scalar_one_or_none()
+
+    if user is None or not user.is_active or not user.phone_e164:
+        # same shape of answer as success, with a throwaway id
+        return {"challenge_id": str(uuid.uuid4()), "phone_hint": "your phone"}
+    try:
+        ch = await otp.create_challenge(session, "reset", user.phone_e164, user_id=user.id)
+    except otp.OtpError as e:
+        raise HTTPException(429, str(e))
+    await session.commit()
+    return {"challenge_id": str(ch.id), "phone_hint": otp.mask(user.phone_e164)}
+
+
+@router.post("/forgot/verify")
+async def forgot_verify(challenge_id: uuid.UUID = Form(), code: str = Form(),
+                        password: str = Form(),
+                        session: AsyncSession = Depends(get_session)):
+    if len(password) < 10:
+        raise HTTPException(422, "Password must be at least 10 characters")
+    try:
+        ch = await otp.verify_challenge(session, challenge_id, "reset", code.strip())
+    except otp.OtpError as e:
+        raise HTTPException(401, str(e))
+    user = await session.get(OperatorUser, ch.user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(401, "Invalid or expired code")
+    user.password_hash = hash_password(password)
+    await session.commit()
+    return {"ok": True}
